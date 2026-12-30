@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>거래내역서</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
+<style>
+  :root {
+    --bg: #f3f4f1; --card: #fff; --ink: #1f2723; --mute: #6b746e; --line: #dde1db;
+    --main: #2c6a4d; --main-d: #22553d; --day: #fdf1e2; --total: #dcebdc; --bad: #b3372b;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.5 "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 9px 14px; white-space: nowrap; }
+  button:hover { border-color: #b4bcb5; }
+  button.main { background: var(--main); border-color: var(--main); color: #fff; font-weight: 700; }
+  button.main:hover { background: var(--main-d); }
+  button.bad { color: var(--bad); }
+  input { width: 100%; min-width: 0; border: 1px solid #c6ccc6; border-radius: 8px; padding: 9px 12px; background: #fff; }
+  :focus-visible { outline: 2px solid var(--main); outline-offset: 1px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  #login { max-width: 300px; margin: 22vh auto 0; padding: 0 16px; display: grid; gap: 10px; }
+  #login h1 { font-size: 22px; text-align: center; margin-bottom: 6px; }
+  #login p { color: var(--bad); text-align: center; min-height: 1.5em; }
+
+  main { max-width: 1080px; margin: 0 auto; padding: 16px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 14px; }
+  .seg { display: flex; }
+  .seg button { border-radius: 0; margin-left: -1px; font-weight: 700; padding: 9px 20px; }
+  .seg button:first-child { border-radius: 8px 0 0 8px; margin: 0; }
+  .seg button:last-child { border-radius: 0 8px 8px 0; }
+  .seg button.on { background: var(--main); border-color: var(--main); color: #fff; }
+  .month { display: flex; align-items: center; gap: 4px; }
+  .month b { font-size: 19px; min-width: 122px; text-align: center; }
+  .month button { padding: 5px 13px; font-size: 18px; }
+  .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  #state { border: 0; background: none; padding: 4px; color: var(--mute); font-size: 13px; cursor: default; }
+  #state.err { color: var(--bad); font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+  form.add { display: grid; gap: 8px; margin-bottom: 14px; }
+  #addRow { grid-template-columns: 160px 1fr 110px 130px auto; }
+  #addItem { grid-template-columns: 1fr 140px auto; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: center; }
+  tr:last-child > td { border-bottom: 0; }
+  th { font-size: 13px; color: var(--mute); background: #f8f9f7; }
+  td.num, th.num { text-align: right; }
+  tr.r { cursor: pointer; }
+  tr.r:hover td { background: #f4f8f5; }
+  tr.r.new td { animation: flash 1.6s; }
+  @keyframes flash { from { background: #cfe8d8; } }
+  tr.day td { background: var(--day); font-weight: 700; }
+  tr.total td { background: var(--total); font-weight: 800; font-size: 16px; }
+  .empty { padding: 56px 16px; text-align: center; color: var(--mute); }
+  #items td { padding: 5px 8px; }
+  #itemList input { border-color: transparent; background: transparent; }
+  #itemList input:hover, #itemList input:focus { border-color: #c6ccc6; background: #fff; }
+  #items td:last-child { width: 80px; }
+  #items td:nth-child(2) { width: 160px; }
+
+  dialog { border: 0; border-radius: 14px; padding: 20px; width: min(380px, calc(100vw - 24px)); margin: auto; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(20,30,25,.4); }
+  dialog form { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; }
+  dialog .btns { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 8px; }
+  dialog .btns .main { margin-left: auto; }
+
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1f2723; color: #fff; border-radius: 10px; padding: 11px 18px; display: flex; gap: 14px; align-items: center; z-index: 9; max-width: calc(100vw - 24px); }
+  #toast button { background: none; border: 0; color: #9fe0bb; font-weight: 700; padding: 0; }
+
+  .s { display: none; }
+  @media (max-width: 720px) {
+    main { padding: 10px; }
+    input { font-size: 16px; }
+    .right { margin-left: 0; width: 100%; }
+    .right #state { margin-left: auto; order: 9; }
+    #addRow { grid-template-columns: 1fr 1fr; }
+    #addRow button { grid-column: 1 / -1; }
+    #addItem { grid-template-columns: 1fr 96px auto; }
+    .w { display: none; }
+    .s { display: inline; }
+    th, td { padding: 9px 6px; font-size: 14px; }
+    tr.total td { font-size: 15px; }
+    td.name { word-break: break-all; }
+    #items td:nth-child(2) { width: 110px; }
+    #items td:last-child { width: 66px; }
+  }
+</style>
+</head>
+<body>
+
+<form id="login" hidden>
+  <h1>거래내역서</h1>
+  <input id="pw" type="password" placeholder="비밀번호" aria-label="비밀번호" autocomplete="current-password" required>
+  <button class="main">들어가기</button>
+  <p id="loginMsg"></p>
+</form>
+
+<main id="app" hidden>
+  <div class="bar">
+    <div class="seg" id="tabs"></div>
+    <div class="month" id="monthBox">
+      <button type="button" id="prev" aria-label="이전 달">‹</button>
+      <b id="ym"></b>
+      <button type="button" id="next" aria-label="다음 달">›</button>
+    </div>
+    <div class="right">
+      <button type="button" id="state"></button>
+      <button type="button" id="toggle">품목 관리</button>
+      <button type="button" id="copy">복사</button>
+      <button type="button" id="excel">엑셀</button>
+    </div>
+  </div>
+
+  <section id="ledger">
+    <form class="add" id="addRow">
+      <input id="fDate" type="date" aria-label="날짜" required>
+      <input id="fItem" list="names" placeholder="품목" aria-label="품목" autocomplete="off" required>
+      <input id="fQty" class="num" type="number" inputmode="numeric" min="1" placeholder="수량" aria-label="수량" required>
+      <input id="fPrice" class="num" type="number" inputmode="numeric" placeholder="단가" aria-label="단가" required>
+      <button class="main">등록</button>
+    </form>
+    <div class="card" id="table"></div>
+  </section>
+
+  <section id="items" hidden>
+    <form class="add" id="addItem">
+      <input id="iName" placeholder="품목" aria-label="품목" autocomplete="off" required>
+      <input id="iPrice" class="num" type="number" inputmode="numeric" placeholder="단가" aria-label="단가" required>
+      <button class="main">추가</button>
+    </form>
+    <div class="card"><table><tbody id="itemList"></tbody></table></div>
+  </section>
+</main>
+
+<datalist id="names"></datalist>
+
+<dialog id="dlg">
+  <form id="edit" method="dialog">
+    <label for="eMonth">월</label><input id="eMonth" type="month" pattern="\d{4}-\d{2}" required>
+    <label for="eDate">날짜</label><input id="eDate" type="date" required>
+    <label for="eItem">품목</label><input id="eItem" list="names" autocomplete="off" required>
+    <label for="eQty">수량</label><input id="eQty" class="num" type="number" inputmode="numeric" min="1" required>
+    <label for="ePrice">단가</label><input id="ePrice" class="num" type="number" inputmode="numeric" required>
+    <div class="btns">
+      <button type="button" class="bad" id="eDel">삭제</button>
+      <button class="main">저장</button>
+      <button type="button" id="eClose">닫기</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" hidden><span></span><button type="button">되돌리기</button></div>
+
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbwTngSDvPDsMnEPDY4Ik9g5el2oYx3mkRo0mM1wY5jGmMtSRX0sMYnBusEWFmihsidxlQ/exec';   // ← Apps Script 웹 앱 주소(…/exec)를 따옴표 안에 붙여넣기
+
+/* ---------- 공통 ---------- */
+const $ = id => document.getElementById(id);
+const won = n => Number(n).toLocaleString('ko-KR');
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const p2 = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+const uid = () => 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const noTax = name => name === '잔액' || name === '입금';
+const calc = r => { const sup = r.qty * r.price, tax = noTax(r.item) ? 0 : Math.round(sup * 0.1); return { sup, tax, sum: sup + tax }; };
+const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+
+let db = { company: [], clients: [], items: [], rows: [] };
+let client = store.get('inv-client'), month = today().slice(0, 7), view = 'ledger';
+let pw = store.get('inv-pw'), editing = null, newId = '';
+
+/* ---------- 저장: 화면에 먼저 반영하고 시트에는 뒤에서 순서대로 보냄 ---------- */
+const queue = [];
+let sending = false, loading = false, changes = 0, lastLoad = 0;
+
+async function api(fn, arg) {
+  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ pw, fn, arg }) });
+  const out = await res.json();
+  if (!out.ok) throw Object.assign(new Error(out.error), { code: out.code });
+  return out.data;
+}
+function send(fn, arg) { queue.push([fn, arg]); changes++; flush(); }
+async function flush() {
+  if (sending || !queue.length) return;
+  sending = true;
+  state('저장 중…');
+  try {
+    while (queue.length) { await api(...queue[0]); queue.shift(); }
+    state('저장됨');
+  } catch (e) {
+    state('저장 안 됨 · 다시 시도', true);
+    if (e.code === 'PW') toast(e.message);
+  }
+  sending = false;
+}
+function state(text, err) { $('state').textContent = text; $('state').className = err ? 'err' : ''; }
+
+async function load() {
+  if (loading || queue.length) return;
+  loading = true;
+  const at = changes;
+  try {
+    const data = await api('load');
+    if (at === changes) { db = data; lastLoad = Date.now(); render(); }
+  } finally { loading = false; }
+}
+// 다른 사람이 고친 내용 가져오기
+function refresh() {
+  if ($('app').hidden || $('dlg').open || Date.now() - lastLoad < 10000) return;
+  if (view === 'items' && $('itemList').contains(document.activeElement)) return;
+  load().catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+addEventListener('focus', refresh);
+addEventListener('online', flush);
+setInterval(flush, 15000);
+addEventListener('beforeunload', e => { if (queue.length) e.preventDefault(); });
+$('state').onclick = flush;
+
+/* ---------- 알림 ---------- */
+let toastTimer;
+function toast(text, undo) {
+  $('toast').firstChild.textContent = text;
+  const b = $('toast').lastChild;
+  b.hidden = !undo;
+  b.onclick = () => { $('toast').hidden = true; undo(); };
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, undo ? 7000 : 3500);
+}
+
+/* ---------- 그리기 ---------- */
+const itemsOf = () => db.items.filter(i => i.client === client).sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+const findItem = name => db.items.find(i => i.client === client && i.name === name);
+
+function days() {
+  const map = new Map();
+  db.rows.filter(r => r.client === client && r.month === month)
+    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
+    .forEach(r => { if (!map.has(r.date)) map.set(r.date, []); map.get(r.date).push(r); });
+  const add = list => list.reduce((t, x) => ({ sup: t.sup + x.sup, tax: t.tax + x.tax, sum: t.sum + x.sum }), { sup: 0, tax: 0, sum: 0 });
+  const list = [...map].map(([date, rows]) => ({ date, rows, ...add(rows.map(calc)) }));
+  return { list, ...add(list) };
+}
+
+function render() {
+  if (!db.clients.some(c => c.key === client)) client = db.clients[0].key;
+  $('tabs').innerHTML = db.clients.map(c => `<button type="button" data-k="${esc(c.key)}" class="${c.key === client ? 'on' : ''}">${esc(c.key)}</button>`).join('');
+  $('ym').textContent = `${month.slice(0, 4)}년 ${+month.slice(5)}월`;
+  $('names').innerHTML = itemsOf().map(i => `<option value="${esc(i.name)}">${won(i.price)}</option>`).join('');
+  const led = view === 'ledger';
+  $('ledger').hidden = !led; $('items').hidden = led;
+  $('monthBox').hidden = $('copy').hidden = $('excel').hidden = !led;
+  $('toggle').textContent = led ? '품목 관리' : '거래내역으로';
+  led ? renderTable() : renderItems();
+}
+
+function renderTable() {
+  const d = days();
+  $('copy').disabled = $('excel').disabled = !d.list.length;
+  if (!d.list.length) { $('table').innerHTML = '<div class="empty">아직 등록된 거래가 없어요.</div>'; return; }
+  const money = x => `<td class="num w">${won(x.sup)}</td><td class="num w">${won(x.tax)}</td><td class="num">${won(x.sum)}</td>`;
+  const date = v => `<span class="w">${v}</span><span class="s">${v.slice(5)}</span>`;
+  $('table').innerHTML = `<table><thead><tr><th>날짜</th><th>품목명</th><th class="num">수량</th><th class="num">단가</th><th class="num w">공급가</th><th class="num w">부가세</th><th class="num">합계금액</th></tr></thead><tbody>`
+    + d.list.map(g => g.rows.map(r =>
+        `<tr class="r${r.id === newId ? ' new' : ''}" data-id="${esc(r.id)}" tabindex="0"><td>${date(r.date)}</td><td class="name">${esc(r.item)}</td><td class="num">${won(r.qty)}</td><td class="num">${won(r.price)}</td>${money(calc(r))}</tr>`).join('')
+        + `<tr class="day"><td colspan="4">합계 (${date(g.date)})</td>${money(g)}</tr>`).join('')
+    + `<tr class="total"><td colspan="4">총 합계</td>${money(d)}</tr></tbody></table>`;
+  newId = '';
+}
+
+function renderItems() {
+  const q = $('iName').value.trim();
+  $('itemList').innerHTML = itemsOf().filter(i => i.name.includes(q)).map(i =>
+    `<tr data-id="${esc(i.id)}"><td><input value="${esc(i.name)}" data-f="name" aria-label="품목"></td><td><input class="num" type="number" inputmode="numeric" value="${i.price}" data-f="price" aria-label="단가"></td><td><button type="button" class="bad">삭제</button></td></tr>`).join('');
+}
+
+/* ---------- 거래 등록·수정·삭제 ---------- */
+function put(list, x, at) {
+  const i = list.findIndex(o => o.id === x.id);
+  if (i >= 0) list[i] = x; else list.splice(at ?? list.length, 0, x);
+}
+function remove(list, id) { const i = list.findIndex(o => o.id === id); return i < 0 ? null : { x: list.splice(i, 1)[0], at: i }; }
+function saveRow(r, at) { put(db.rows, r, at); send('saveRow', r); }
+function saveItem(i, at) { put(db.items, i, at); send('saveItem', i); }
+
+// 목록에 없는 품목이면 물어보고 품목에도 등록
+function ensureItem(name, price) {
+  if (findItem(name)) return true;
+  if (!confirm(`'${name}' (단가 ${won(price)}원)\n품목에 없어요. 새 품목으로 등록할까요?`)) return false;
+  saveItem({ id: uid(), client, name, price });
+  return true;
+}
+function autoPrice(nameEl, priceEl) {
+  nameEl.addEventListener('input', () => { const i = findItem(nameEl.value.trim()); if (i) priceEl.value = i.price; });
+}
+autoPrice($('fItem'), $('fPrice'));
+autoPrice($('eItem'), $('ePrice'));
+
+$('fItem').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.isComposing && !$('fQty').value) { e.preventDefault(); $('fQty').focus(); }
+});
+$('addRow').onsubmit = e => {
+  e.preventDefault();
+  const item = $('fItem').value.trim(), qty = +$('fQty').value, price = +$('fPrice').value;
+  if (!item || !ensureItem(item, price)) return;
+  const r = { id: uid(), month, date: $('fDate').value, client, item, qty, price };
+  saveRow(r);
+  newId = r.id;
+  $('fItem').value = $('fQty').value = $('fPrice').value = '';
+  render();
+  $('fItem').focus();
+};
+
+function openEdit(id) {
+  editing = db.rows.find(r => r.id === id);
+  if (!editing) return;
+  $('eMonth').value = editing.month; $('eDate').value = editing.date; $('eItem').value = editing.item;
+  $('eQty').value = editing.qty; $('ePrice').value = editing.price;
+  $('dlg').showModal();
+  $('eQty').select();
+}
+$('table').onclick = e => { const tr = e.target.closest('tr.r'); if (tr) openEdit(tr.dataset.id); };
+$('table').onkeydown = e => { const tr = e.target.closest('tr.r'); if (tr && e.key === 'Enter') { e.preventDefault(); openEdit(tr.dataset.id); } };
+$('eClose').onclick = () => $('dlg').close();
+$('dlg').onclick = e => { if (e.target === $('dlg')) $('dlg').close(); };
+$('edit').onsubmit = e => {
+  e.preventDefault();
+  const item = $('eItem').value.trim(), price = +$('ePrice').value;
+  if (!item || !ensureItem(item, price)) return;
+  const r = { ...editing, month: $('eMonth').value, date: $('eDate').value, item, qty: +$('eQty').value, price };
+  $('dlg').close();
+  saveRow(r);
+  newId = r.id;
+  render();
+};
+$('eDel').onclick = () => {
+  $('dlg').close();
+  const old = remove(db.rows, editing.id);
+  if (!old) return;
+  send('delRow', old.x.id);
+  render();
+  toast(`${old.x.item} 삭제했어요`, () => { saveRow(old.x, old.at); newId = old.x.id; render(); });
+};
+
+/* ---------- 품목 등록·수정·삭제 ---------- */
+$('iName').oninput = renderItems;
+$('addItem').onsubmit = e => {
+  e.preventDefault();
+  const name = $('iName').value.trim();
+  if (!name) return;
+  if (findItem(name)) return toast('이미 있는 품목이에요');
+  saveItem({ id: uid(), client, name, price: +$('iPrice').value });
+  $('iName').value = $('iPrice').value = '';
+  render();
+  $('iName').focus();
+  toast(`${name} 추가했어요`);
+};
+$('itemList').onchange = e => {
+  const old = db.items.find(i => i.id === e.target.closest('tr').dataset.id), f = e.target.dataset.f, v = e.target.value.trim();
+  if (!old) return;
+  if (!v || (f === 'name' && v !== old.name && findItem(v))) {
+    e.target.value = old[f];
+    return toast(v ? '이미 있는 품목이에요' : '비워둘 수 없어요');
+  }
+  saveItem({ ...old, [f]: f === 'price' ? +v : v });
+  toast(`${old.name} 수정했어요`, () => { saveItem(old); render(); });
+};
+$('itemList').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); };
+$('itemList').onclick = e => {
+  if (!e.target.matches('button')) return;
+  const old = remove(db.items, e.target.closest('tr').dataset.id);
+  if (!old) return;
+  send('delItem', old.x.id);
+  render();
+  toast(`${old.x.name} 삭제했어요`, () => { saveItem(old.x, old.at); render(); });
+};
+
+/* ---------- 위쪽 버튼 ---------- */
+$('tabs').onclick = e => {
+  const k = e.target.dataset.k;
+  if (!k) return;
+  client = k; store.set('inv-client', k);
+  $('fItem').value = $('fPrice').value = $('iName').value = '';
+  setDate(); render();
+};
+function moveMonth(n) {
+  const d = new Date(+month.slice(0, 4), +month.slice(5) - 1 + n, 1);
+  month = `${d.getFullYear()}-${p2(d.getMonth() + 1)}`;
+  setDate(); render();
+}
+// 이번 달은 오늘, 다른 달은 마지막으로 등록한 날짜
+function setDate() {
+  const last = days().list.at(-1);
+  $('fDate').value = month === today().slice(0, 7) ? today() : last ? last.date : `${month}-01`;
+}
+$('prev').onclick = () => moveMonth(-1);
+$('next').onclick = () => moveMonth(1);
+$('toggle').onclick = () => { view = view === 'ledger' ? 'items' : 'ledger'; $('iName').value = ''; render(); };
+
+/* ---------- 복사·엑셀 ---------- */
+const HEAD = ['날짜', '품목명', '수량', '단가', '공급가', '부가세', '합계금액'];
+function sheetRows() {
+  const d = days(), out = [];
+  out.push(['title', [db.clients.find(c => c.key === client).title, '', '', '', '', '', '']]);
+  out.push(['company', [db.company[0], db.company[1], '', '', '', '', '']]);
+  out.push(['head', HEAD]);
+  d.list.forEach(g => {
+    g.rows.forEach(r => { const c = calc(r); out.push(['row', [r.date, r.item, r.qty, r.price, c.sup, c.tax, c.sum]]); });
+    out.push(['day', [`합계 (${g.date})`, '', '', '', g.sup, g.tax, g.sum]]);
+  });
+  out.push(['total', ['총 합계', '', '', '', d.sup, d.tax, d.sum]]);
+  return out;
+}
+const FILL = { title: 'FFFFFF', company: 'F8F9FA', head: 'EEEEEE', day: 'FFE8CC', total: 'CFE3C4' };
+
+$('copy').onclick = async () => {
+  const rows = sheetRows(), show = v => typeof v === 'number' ? won(v) : v;
+  const text = rows.map(([, r]) => r.map(show).join('\t')).join('\n');
+  const html = '<table style="border-collapse:collapse;text-align:center">' + rows.map(([k, r]) => {
+    const css = `border:1px solid #999;padding:6px 10px;${FILL[k] ? `background:#${FILL[k]};font-weight:bold;` : ''}${k === 'title' ? 'font-size:16px;' : ''}`;
+    if (k === 'title') return `<tr><td colspan="7" style="${css}">${esc(r[0])}</td></tr>`;
+    if (k === 'company') return `<tr><td style="${css}">${esc(r[0])}</td><td style="${css}">${esc(r[1])}</td><td colspan="5" style="${css}"></td></tr>`;
+    return '<tr>' + r.map(v => `<td style="${css}">${esc(show(v))}</td>`).join('') + '</tr>';
+  }).join('') + '</table>';
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+    toast('복사했어요');
+  } catch { toast('복사하지 못했어요'); }
+};
+
+$('excel').onclick = () => {
+  if (!window.XLSX) return toast('엑셀 기능을 아직 불러오지 못했어요. 잠시 뒤 다시 눌러주세요');
+  const rows = sheetRows();
+  const ws = XLSX.utils.aoa_to_sheet(rows.map(r => r[1]));
+  const line = { style: 'thin', color: { rgb: '000000' } };
+  rows.forEach(([k], R) => {
+    for (let C = 0; C < 7; C++) {
+      const c = ws[XLSX.utils.encode_cell({ r: R, c: C })];
+      c.s = {
+        font: { name: '맑은 고딕', sz: k === 'title' ? 16 : 10, bold: k !== 'row' },
+        alignment: { horizontal: 'center', vertical: 'center' },
+        border: { top: line, bottom: line, left: line, right: line },
+      };
+      if (FILL[k]) c.s.fill = { fgColor: { rgb: FILL[k] } };
+      if (c.t === 'n') c.z = '#,##0';
+    }
+  });
+  ws['!cols'] = [20, 25, 10, 13, 15, 13, 15].map(wch => ({ wch }));
+  ws['!rows'] = rows.map(([k]) => ({ hpt: { title: 35, company: 25, head: 25 }[k] || 20 }));
+  ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 6 } }, { s: { r: 1, c: 2 }, e: { r: 1, c: 6 } }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, `${+month.slice(5)}월`);
+  XLSX.writeFile(wb, `${client}_${month.slice(5)}월납품내역서.xlsx`);
+};
+
+/* ---------- 시작 ---------- */
+async function start() {
+  $('login').hidden = true; $('app').hidden = false;
+  $('table').innerHTML = '<div class="empty">불러오는 중…</div>';
+  $('addRow').inert = true;
+  document.querySelectorAll('.bar button').forEach(b => { b.disabled = true; });
+  try {
+    await load();
+    document.querySelectorAll('.bar button').forEach(b => { b.disabled = false; });
+    $('addRow').inert = false;
+    store.set('inv-pw', pw);
+    setDate(); render();
+    if (matchMedia('(hover: hover)').matches) $('fItem').focus();
+  } catch (e) {
+    $('app').hidden = true; $('login').hidden = false;
+    $('loginMsg').textContent = e.code ? e.message : '연결이 안 돼요. 인터넷이나 주소를 확인해주세요.';
+    $('pw').select();
+  }
+}
+$('login').onsubmit = e => { e.preventDefault(); pw = $('pw').value; $('loginMsg').textContent = ''; start(); };
+if (!API_URL) { $('login').hidden = false; $('loginMsg').textContent = 'API_URL에 웹 앱 주소를 넣어주세요.'; }
+else if (pw) start();
+else $('login').hidden = false;
+</script>
+</body>
+</html>
